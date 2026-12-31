@@ -67,27 +67,31 @@ SURE = re.compile(rf"(?<![A-Za-z])({NAMES})(?=Request\b|RequestType\b|RequestMsg
 MAYBE = re.compile(rf"(?<![A-Za-z])({NAMES})(?![A-Za-z])")
 LOWER = {n.lower(): n for n in CALLS}
 SDK = re.compile(r"(?:->|\.)(" + "|".join(n[0].lower() + n[1:] for n in sorted(CALLS, key=len, reverse=True)) + r")\s*\(")
-EXT = {".php", ".phtml", ".inc", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".java", ".kt", ".cs", ".vb", ".rb", ".pl", ".pm", ".go", ".cfm", ".cfc", ".xml", ".xsl", ".tpl", ".twig", ".sql", ".sh"}
+NOT_CODE = set(".md .markdown .rst .log .csv .tsv .css .scss .less .svg .map .lock .po .pot .pdf .png .jpg .jpeg .gif .webp .ico .zip .gz .tar .woff .woff2 .ttf .eot .mp3 .mp4 .so .dll .exe .pyc .class .jar .sqlite .db .dump".split())
+BIG = 3_000_000
 # Ordinary words for a shop's own code: count them only next to something that says eBay
 COMMON = set("AddItem AddItems EndItem EndItems GetItem GetOrders GetUser GetStore SetStore GetAccount AddOrder PlaceOffer GetFeedback GetCategories FetchToken RevokeToken SendInvoice CompleteSale GetSessionID ConfirmIdentity".split())
 SKIP = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "dist", "build"}
 
 def files(root):
-    """(path, is it part of an eBay SDK copied into the project)"""
+    """(path, is it part of an eBay SDK copied into the project). Scripts without an extension count too, cron jobs often have none."""
     if os.path.isfile(root): yield root, False; return
     for d, sub, names in os.walk(root):
         sub[:] = sorted(s for s in sub if s not in SKIP)
         sdk = sum(bool(re.search(r"(Request|Response)Type\.\w+$", n)) for n in names) >= 20
         for n in sorted(names):
-            if os.path.splitext(n)[1].lower() in EXT: yield os.path.join(d, n), sdk
+            if os.path.splitext(n)[1].lower() not in NOT_CODE: yield os.path.join(d, n), sdk
 
 def scan(root):
     texts, unread, sdk = [], [], 0
     for p, lib in files(root):
         if lib: sdk += 1; continue
         try:
-            with open(p, encoding="utf-8", errors="replace") as f: texts.append((os.path.relpath(p, root) if os.path.isdir(root) else p, f.read()))
-        except OSError as e: unread.append(f"{p}: {e.strerror}")
+            if not os.path.isfile(p): continue
+            if os.path.getsize(p) > BIG: unread.append(f"{p}: over {BIG // 1_000_000} MB"); continue
+            with open(p, "rb") as f: raw = f.read()
+        except OSError as e: unread.append(f"{p}: {e.strerror}"); continue
+        if b"\0" not in raw[:4096]: texts.append((os.path.relpath(p, root) if os.path.isdir(root) else p, raw.decode("utf-8", "replace")))
     calls, unsure, post, traps = {}, {}, {}, {}
     project = sdk > 0 or any(TRADING.search(t) for _, t in texts)   # the header may live in one file and the call name in another
     for rel, text in texts:

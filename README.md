@@ -12,7 +12,7 @@ python3 ebay_trading_exit.py path/to/your/code
 This is a piece of what it says about [an open PHP project](https://github.com/davidtsadler/ebay-sdk-examples):
 
 ```
-69 files read.
+80 files read.
 
 UploadSiteHostedPictures  [gone 2026-09-30]
   now: trading/08-upload-picture-to-ebay-picture-service.php:51, trading/08-upload-picture-to-ebay-picture-service.php:73
@@ -31,6 +31,8 @@ It also points at things that pass today and change after the move. The one I'd 
 What else changes with the move, in plain words: [What breaks in your own code](https://dev.to/automate_ai/ebay-turns-off-the-trading-api-by-june-30-2027-what-breaks-in-your-own-code-2c0b).
 
 ## What it can miss
+
+It reads every text file, including scripts with no extension. It skips `vendor`, `node_modules`, `dist` and `build`, and tells you about any file over 3 MB it didn't open.
 
 It reads names, it doesn't run your code. A call name put together from pieces at run time won't be found. `AddItem` and `GetOrders` are also names a shop would use for its own functions, so when nothing nearby confirms it's eBay, they go in a separate list at the end for you to look at.
 

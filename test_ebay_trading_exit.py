@@ -38,6 +38,12 @@ class T(unittest.TestCase):
         f = {f"ebat/{n}RequestType.php": f"<?php // {n}Request eBLBaseComponents" for n in list(e.CALLS)[:25]}
         r = self.run_on({**f, "app.php": "<?php $v = 'GetSellerList';"})
         self.assertEqual((r["sdk_files"], set(r["calls"])), (25, {"GetSellerList"}))
+    def test_a_cron_script_without_an_extension(self):
+        r = self.run_on({"bin/sync_orders": "#!/usr/bin/php\n<?php $h[] = 'X-EBAY-API-CALL-NAME: GetOrders';", "lib/ship.php5": self.HEAD + " $v = 'CompleteSale';"})
+        self.assertEqual(set(r["calls"]), {"GetOrders", "CompleteSale"})
+    def test_binary_and_huge_files(self):
+        r = self.run_on({"a.php": self.HEAD, "blob": "\0X-EBAY-API-CALL-NAME: GetOrders", "big.json": "x" * (e.BIG + 1)})
+        self.assertEqual(r["calls"], {}); self.assertEqual(len(r["unread"]), 1)
     def test_exit_codes(self):
         for text, code in (("<?php echo 1;", 0), (self.HEAD + " $v='EndItem';", 1), (self.HEAD + " $v='UploadSiteHostedPictures';", 2)):
             self.run_on({"a.php": text}); p = subprocess.run([sys.executable, "ebay_trading_exit.py", self.dir], capture_output=True, text=True)
