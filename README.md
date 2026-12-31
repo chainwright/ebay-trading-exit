@@ -28,6 +28,8 @@ Calls marked `gone` are already switched off. `by 2027-06-30` means eBay's newsl
 
 It also points at things that pass today and change after the move. The one I'd look at first is SKUs. The Trading API usually lets two listings share one, and the new Listing API refuses the second with `LSTNG_SKU_IN_USE`, even if the listings are on different eBay sites. There's a temporary switch for that, and eBay plans to remove it.
 
+What else changes with the move, in plain words: [What breaks in your own code](https://dev.to/automate_ai/ebay-turns-off-the-trading-api-by-june-30-2027-what-breaks-in-your-own-code-2c0b).
+
 ## What it can miss
 
 It reads names, it doesn't run your code. A call name put together from pieces at run time won't be found. `AddItem` and `GetOrders` are also names a shop would use for its own functions, so when nothing nearby confirms it's eBay, they go in a separate list at the end for you to look at.
