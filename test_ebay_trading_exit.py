@@ -52,5 +52,15 @@ class T(unittest.TestCase):
         r = self.run_on({"e.php": ""}); 
         with open(os.path.join(self.dir, "l.php"), "wb") as f: f.write(b"<?php // caf\xe9 X-EBAY-API-CALL-NAME: GetOrders")
         self.assertIn("GetOrders", e.scan(self.dir)["calls"])
+    def test_ruby_libraries(self):
+        r = self.run_on({"a.rb": "ebay = Ebay::Api.new\nebay.get_categories\nebay.add_fixed_price_item(item: i)", "b.rb": "EbayClient.api.get_orders!(days: 7)", "c.rb": "Ebayr.call(:CompleteSale, ItemID: 1)"})
+        self.assertEqual(r["calls"], {"GetCategories": ["a.rb:2"], "AddFixedPriceItem": ["a.rb:3"], "GetOrders": ["b.rb:1"], "CompleteSale": ["c.rb:1"]})
+    def test_own_get_item_is_not_ebay(self):
+        r = self.run_on({"a.py": "from ebaysdk.trading import Connection\nrow = cart.get_item(3)", "B.java": "class B { EbayClient ebayClient; void f() { ebayClient.getItem(1); } }"})
+        self.assertEqual(r["calls"], {})
+    def test_a_name_put_together_at_run_time_is_not_a_clean_result(self):
+        r = self.run_on({"a.js": "send('https://api.ebay.com/ws/api.dll', { 'X-EBAY-API-CALL-NAME': name })"})
+        self.assertEqual((r["calls"], r["unnamed"]), ({}, ["a.js:1"]))
+        p = subprocess.run([sys.executable, "ebay_trading_exit.py", self.dir], capture_output=True, text=True); self.assertEqual(p.returncode, 1); self.assertIn("Start here: a.js:1", p.stdout)
 
 if __name__ == "__main__": unittest.main()

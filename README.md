@@ -34,11 +34,11 @@ What else changes with the move, in plain words: [What breaks in your own code](
 
 It reads every text file, including scripts with no extension. It skips `vendor`, `node_modules`, `dist` and `build`, and tells you about any file over 3 MB it didn't open.
 
-It reads names, it doesn't run your code. A call name put together from pieces at run time won't be found. `AddItem` and `GetOrders` are also names a shop would use for its own functions, so when nothing nearby confirms it's eBay, they go in a separate list at the end for you to look at.
+It reads names, it doesn't run your code. A call name put together from pieces at run time won't be found. If it sees code that talks to the Trading API and can't find a single call name, it says so and shows you where to look, instead of telling you there's nothing to move. `AddItem` and `GetOrders` are also names a shop would use for its own functions, so when nothing nearby confirms it's eBay, they go in a separate list at the end for you to look at.
 
-I ran it on four open projects in PHP and Python and compared it with a plain text search for the same names. Nothing was missing.
+I ran it on 16 open projects in PHP, Python, Ruby, Java, JavaScript, TypeScript and Go and compared it with a plain text search for the same names. That's how I found that it used to miss Ruby, where the same call is written `ebay.get_item`. It reads that now.
 
-`--json` prints the same thing for a script. The exit code is 0 if there's nothing to move, 1 if there is, 2 if something is already switched off.
+`--json` prints the same thing for a script. The exit code is 0 if there's nothing to move, 1 if there is or if it can't tell, 2 if something is already switched off.
 
 ```
 python3 test_ebay_trading_exit.py

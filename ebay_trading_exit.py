@@ -60,13 +60,16 @@ TRAPS = [(r"<SKU>|['\"]SKU['\"]|->SKU\b|\.SKU\b", "SKU", "one SKU on two listing
          (r"\bAutoPay\b", "AutoPay", "ignored by eBay now, the seller no longer controls it"),
          (r"\bUseStockPhotoURLAsGallery\b|\bIncludeStockPhotoURL\b", "stock photo flags", "no equivalent: your own images win, otherwise the catalog photo is used")]
 
-TRADING = re.compile(r"X-EBAY-API-(CALL-NAME|COMPATIBILITY-LEVEL|SITEID)|ws/api\.dll|eBLBaseComponents|\beBayAuthToken\b|ebaysdk\.trading|DTS\\eBaySDK\\Trading|eBay\.Service\.(Call|Core)|com\.ebay\.sdk", re.I)
+TRADING = re.compile(r"X-EBAY-API-(CALL-NAME|COMPATIBILITY-LEVEL|SITEID)|ws/api\.dll|eBLBaseComponents|\beBayAuthToken\b|ebaysdk\.trading|DTS\\eBaySDK\\Trading|eBay\.Service\.(Call|Core)|com\.ebay\.sdk|(?-i:\bEbay::(?:Api|Types|Request)|\bEbayClient(?:\.api\b|::)|\bEbayr\b|\bEbayTrad(?:er|ing)(?:\.|::))", re.I)
 POST_ORDER = re.compile(r"/post-order/v\d/(\w+)", re.I)
 NAMES = "|".join(sorted(CALLS, key=len, reverse=True))
-SURE = re.compile(rf"(?<![A-Za-z])({NAMES})(?=Request\b|RequestType\b|RequestMsg\b|Call\b)|['\"<]({NAMES})['\">]|CALL-NAME\W{{1,12}}({NAMES})\b")
+SURE = re.compile(rf"(?<![\w:]):({NAMES})\b|(?<![A-Za-z])({NAMES})(?=Request\b|RequestType\b|RequestMsg\b|Call\b)|['\"<]({NAMES})['\">]|CALL-NAME\W{{1,12}}({NAMES})\b")
 MAYBE = re.compile(rf"(?<![A-Za-z])({NAMES})(?![A-Za-z])")
 LOWER = {n.lower(): n for n in CALLS}
 SDK = re.compile(r"(?:->|\.)(" + "|".join(n[0].lower() + n[1:] for n in sorted(CALLS, key=len, reverse=True)) + r")\s*\(")
+# Ruby and Perl libraries spell it ebay.get_item
+SNAKE = {re.sub(r"(?<!^)(?=[A-Z])", "_", n.replace("eBay", "Ebay").replace("VeRO", "Vero").replace("AAQ", "Aaq").replace("RTQ", "Rtq").replace("ID", "Id")).lower(): n for n in CALLS}
+RUBY = re.compile(r"(?:\b\w*(?:ebay|trading)\w*|\bapi|\bclient)(?:\.|->)(" + "|".join(sorted(SNAKE, key=len, reverse=True)) + r")\b(?!\s*=[^=])", re.I)
 NOT_CODE = set(".md .markdown .rst .log .csv .tsv .css .scss .less .svg .map .lock .po .pot .pdf .png .jpg .jpeg .gif .webp .ico .zip .gz .tar .woff .woff2 .ttf .eot .mp3 .mp4 .so .dll .exe .pyc .class .jar .sqlite .db .dump".split())
 BIG = 3_000_000
 # Ordinary words for a shop's own code: count them only next to something that says eBay
@@ -92,22 +95,24 @@ def scan(root):
             with open(p, "rb") as f: raw = f.read()
         except OSError as e: unread.append(f"{p}: {e.strerror}"); continue
         if b"\0" not in raw[:4096]: texts.append((os.path.relpath(p, root) if os.path.isdir(root) else p, raw.decode("utf-8", "replace")))
-    calls, unsure, post, traps = {}, {}, {}, {}
+    calls, unsure, post, traps, talks = {}, {}, {}, {}, []
     project = sdk > 0 or any(TRADING.search(t) for _, t in texts)   # the header may live in one file and the call name in another
     for rel, text in texts:
         trading = bool(TRADING.search(text))
+        if trading: talks.append(f"{rel}:{text[:TRADING.search(text).start()].count(chr(10)) + 1}")
         for i, line in enumerate(text.splitlines(), 1):
             at = f"{rel}:{i}"
             for m in POST_ORDER.finditer(line): post.setdefault(m[1].lower(), []).append(at)
             named = {next(g for g in m.groups() if g) for m in SURE.finditer(line)}
             if trading: named |= {LOWER[m[1].lower()] for m in SDK.finditer(line)}
-            sure = {n for n in named if trading or "CALL-NAME" in line.upper() or project and (n not in COMMON or f"{n}Request" in line)}
+            if project: named |= {SNAKE[m[1].lower()] for m in RUBY.finditer(line)}
+            sure = {n for n in named if trading or "CALL-NAME" in line.upper() or project and (n not in COMMON or f"{n}Request" in line or RUBY.search(line))}
             for n in sure: calls.setdefault(n, []).append(at)
             for n in {m[1] for m in MAYBE.finditer(line)} - sure: unsure.setdefault(n, []).append(at)
             if trading:
                 for rx, k, _ in TRAPS:
                     if re.search(rx, line): traps.setdefault(k, []).append(at)
-    return dict(files=len(texts), sdk_files=sdk, calls=calls, post_order=post, traps=traps, unsure={k: v for k, v in unsure.items() if k not in calls}, unread=unread)
+    return dict(files=len(texts), sdk_files=sdk, calls=calls, post_order=post, traps=traps, unsure={k: v for k, v in unsure.items() if k not in calls}, unread=unread, unnamed=[] if calls else talks)
 
 def places(v, n=3): return ", ".join(v[:n]) + (f" and {len(v) - n} more" if len(v) > n else "")
 
@@ -123,14 +128,15 @@ def show(r):
         for rx, k, why in TRAPS:
             if k in r["traps"]: print(f"  {k}: {why}\n    {places(r['traps'][k])}")
     if r["unsure"]: print("\nSame name as an eBay call, but nothing nearby confirms it. Look yourself:\n  " + "\n  ".join(f"{k}: {places(v, 2)}" for k, v in sorted(r["unsure"].items())))
+    if r["unnamed"]: print(f"\nThis code talks to the Trading API, but I can't see which calls it makes: the name is probably put together at run time.\nStart here: {places(r['unnamed'])}")
     for u in r["unread"]: print("not read:", u)
     gone = sum(CALLS[n][0].startswith("gone") for n in order)
     print(f"\n{len(order)} Trading calls, {len(r['post_order'])} Post-Order resources." + (f" {gone} already switched off by eBay." if gone else ""))
-    return 2 if gone else 1 if order or r["post_order"] else 0
+    return 2 if gone else 1 if order or r["post_order"] or r["unnamed"] else 0
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if x != "--json"]
     if len(a) != 1 or not os.path.exists(a[0]): sys.exit(__doc__)
     r = scan(a[0])
-    if "--json" in sys.argv: print(json.dumps(r, indent=1)); sys.exit(2 if any(CALLS[n][0].startswith("gone") for n in r["calls"]) else 1 if r["calls"] or r["post_order"] else 0)
+    if "--json" in sys.argv: print(json.dumps(r, indent=1)); sys.exit(2 if any(CALLS[n][0].startswith("gone") for n in r["calls"]) else 1 if r["calls"] or r["post_order"] or r["unnamed"] else 0)
     sys.exit(show(r))
