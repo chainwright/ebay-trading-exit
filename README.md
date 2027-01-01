@@ -38,7 +38,7 @@ It reads names, it doesn't run your code. A call name put together from pieces a
 
 I ran it on 16 open projects in PHP, Python, Ruby, Java, JavaScript, TypeScript and Go and compared it with a plain text search for the same names. That's how I found that it used to miss Ruby, where the same call is written `ebay.get_item`. It reads that now.
 
-`--json` prints the same thing for a script. The exit code is 0 if there's nothing to move, 1 if there is or if it can't tell, 2 if something is already switched off.
+`--json` prints the same thing for a script. The exit code is 0 if there's nothing to move, 1 if there is or if it can't tell, 2 if something is already switched off, 3 if it found nothing to read, so a wrong path never looks clean.
 
 ```
 python3 test_ebay_trading_exit.py

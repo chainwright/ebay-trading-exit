@@ -48,6 +48,11 @@ class T(unittest.TestCase):
         for text, code in (("<?php echo 1;", 0), (self.HEAD + " $v='EndItem';", 1), (self.HEAD + " $v='UploadSiteHostedPictures';", 2)):
             self.run_on({"a.php": text}); p = subprocess.run([sys.executable, "ebay_trading_exit.py", self.dir], capture_output=True, text=True)
             self.assertEqual(p.returncode, code, p.stdout + p.stderr)
+    def test_a_wrong_path_is_not_a_clean_result(self):
+        self.run_on({"vendor/x.php": "<?php"})
+        for path, said in ((self.dir, "no text files"), (self.dir + "/nope", "no file or folder"), (None, "path/to/your/code")):
+            p = subprocess.run([sys.executable, "ebay_trading_exit.py"] + ([path] if path else []), capture_output=True, text=True)
+            self.assertEqual((p.returncode, p.stdout), (3, "")); self.assertIn(said, p.stderr)
     def test_odd_bytes_and_empty_files(self):
         r = self.run_on({"e.php": ""}); 
         with open(os.path.join(self.dir, "l.php"), "wb") as f: f.write(b"<?php // caf\xe9 X-EBAY-API-CALL-NAME: GetOrders")

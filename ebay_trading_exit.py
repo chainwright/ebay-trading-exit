@@ -3,7 +3,7 @@
 
     python3 ebay_trading_exit.py path/to/your/code [--json]
 
-Reads files, sends nothing. Exit code: 0 nothing found, 1 something to move, 2 something eBay has already switched off.
+Reads files, sends nothing. Exit code: 0 nothing found, 1 something to move, 2 something eBay has already switched off, 3 nothing was read.
 Source: eBay's API Deprecation Status page and Modern APIs Migration Guide, read 30 December 2026.
 """
 import json, os, re, sys
@@ -136,7 +136,9 @@ def show(r):
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if x != "--json"]
-    if len(a) != 1 or not os.path.exists(a[0]): sys.exit(__doc__)
+    if len(a) != 1: print(__doc__, file=sys.stderr); sys.exit(3)
+    if not os.path.exists(a[0]): print(f"There's no file or folder at {a[0]}", file=sys.stderr); sys.exit(3)
     r = scan(a[0])
+    if not r["files"] and not r["unread"] and not r["sdk_files"]: print(f"I found no text files to read in {a[0]}, so this says nothing about your code.", file=sys.stderr); sys.exit(3)
     if "--json" in sys.argv: print(json.dumps(r, indent=1)); sys.exit(2 if any(CALLS[n][0].startswith("gone") for n in r["calls"]) else 1 if r["calls"] or r["post_order"] or r["unnamed"] else 0)
     sys.exit(show(r))
